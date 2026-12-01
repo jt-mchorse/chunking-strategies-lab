@@ -3061,3 +3061,22 @@ exactly as before. Ten new tests cover `/dev/null`, a link to `/dev/null`,
 pipes with a reader, and `validate --out /dev/null`; the pipe tests use a
 reader thread with a timeout so they cannot hang. The same rule was applied
 to the sibling repos on the same night. PR #332.
+
+## 2026-12-01 — The committed notebook no longer shows a matplotlib warning above the latency chart (#331)
+
+The comparison notebook is committed with its outputs so a reviewer sees the
+charts without installing jupyter. The latency chart cell labelled its x
+ticks without first fixing where the ticks are, which the other two chart
+cells already did. Matplotlib warns about that, and the warning, with a
+kernel temp path, was committed as an output block above chart 3. The cell
+now sets the tick positions before the labels, and the notebook was rebuilt
+and re-executed with the two documented commands. The chart is the same:
+the old and new cell draw a byte-identical figure. I re-executed with
+matplotlib 3.10.9, the version the committed images were made with, because
+3.11.2 draws every figure one pixel larger and would have rewritten all
+three images for no reason related to this issue. The results files were
+not re-run, so no published number changed. A new test that reads the
+notebook as plain JSON fails if any committed output is a warning or an
+error; it runs in CI's default install, where the other notebook tests
+skip. Two more tests execute the cells and check that nothing warns and
+that the latency chart keeps its ticks and labels. PR #333.
