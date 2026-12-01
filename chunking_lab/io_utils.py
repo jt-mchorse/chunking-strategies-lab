@@ -164,6 +164,26 @@ def _refuse_unwritable_target(target: Path) -> None:
         raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
 
 
+def _is_special_file(target: Path) -> bool:
+    """True if *target* exists and is neither a regular file nor a directory (#330).
+
+    A character device (`/dev/null`), a FIFO or a socket. Temp-file-plus-rename
+    is wrong for all of them: the temp file is created beside the target, so
+    `--out /dev/null` failed with `EPERM` on `/dev/.null.<hex>.tmp`, and the
+    rename swaps the directory entry, so a FIFO handed to `--out` became a
+    regular file and the process reading the pipe waited forever.
+    `Path.write_text`, the call this helper replaced, opens the node and writes
+    through it. A missing target is the create case and answers False; any
+    other `os.stat` failure (a link loop) also answers False, so the normal
+    path raises it as before.
+    """
+    try:
+        mode = os.stat(target).st_mode
+    except OSError:
+        return False
+    return not stat.S_ISREG(mode) and not stat.S_ISDIR(mode)
+
+
 def atomic_write_text(path: str | Path, text: str, encoding: str = "utf-8") -> None:
     """Write *text* to *path* atomically.
 
@@ -176,8 +196,20 @@ def atomic_write_text(path: str | Path, text: str, encoding: str = "utf-8") -> N
     read-only existing destination is refused with `PermissionError`, as
     `Path.write_text` refuses it, instead of being renamed over (#328): see
     `_refuse_unwritable_target`.
+
+    An existing destination that is neither a regular file nor a directory
+    (a character device such as `/dev/null`, a FIFO, a socket) is written
+    straight through, as `Path.write_text` writes it, with no temp file and no
+    rename (#330): atomicity has no meaning for a device or a pipe, and the
+    rename would replace the node with a regular file. An `OSError` from that
+    open or write propagates like any other. A directory destination is still
+    refused by the rename.
     """
     target = _resolve_symlinked_target(Path(path))
+    if _is_special_file(target):
+        with open(target, "w", encoding=encoding) as out:
+            out.write(text)
+        return
     _refuse_unwritable_target(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path: Path | None = None
