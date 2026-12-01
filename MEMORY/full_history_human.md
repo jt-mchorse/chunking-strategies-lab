@@ -3044,3 +3044,20 @@ unwritable output as an I/O error with exit 2. The helper now checks that
 an existing target is writable before it starts. Both cases now exit 2 and
 leave the file as it was. New files and writable files behave as before.
 This ports the prompt-regression-suite#318 fix. PR #329.
+
+## 2026-12-01 — `--out /dev/null` works, and a named pipe stays a pipe (#330)
+
+Every write goes through a helper that writes a temporary file next to the
+target and renames it into place. That is the right thing for an ordinary
+file and the wrong thing for a device or a named pipe. With `--out /dev/null`
+the helper tried to create its temporary file inside `/dev`, was refused,
+and `validate` exited 2. With a named pipe (FIFO) the rename replaced the
+pipe with an ordinary file, so the program reading the pipe never received
+anything. A plain file write handles both correctly. The helper now checks
+the target first: if it already exists and is not an ordinary file or a
+directory, the text is written straight into it, with no temporary file and
+no rename. Ordinary files, new files, read-only files and directories behave
+exactly as before. Ten new tests cover `/dev/null`, a link to `/dev/null`,
+pipes with a reader, and `validate --out /dev/null`; the pipe tests use a
+reader thread with a timeout so they cannot hang. The same rule was applied
+to the sibling repos on the same night. PR #332.
