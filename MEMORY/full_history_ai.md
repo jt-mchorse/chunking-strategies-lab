@@ -3512,3 +3512,23 @@ context_for_next_session:
   - "READ_ONLY_TESTS_SKIP_AS_ROOT_github_ubuntu_runners_are_non_root_runner_so_CI_runs_them"
 followups: []
 ---
+
+---
+session: 2026-12-01T08:23Z
+issue: 330
+branch: session/2026-11-30-0825-issue-330
+focus: ATOMIC_WRITE_TEXT_REFUSED_DEV_NULL_AND_REPLACED_A_FIFO_WITH_A_REGULAR_FILE_NOW_AN_EXISTING_NON_REGULAR_NON_DIRECTORY_TARGET_IS_WRITTEN_STRAIGHT_THROUGH_LIKE_PATH_WRITE_TEXT
+phase: shipped
+delta:
+  files_changed: 2
+  tests_added: 10
+  suite: "2484 passed, 13 skipped (fresh py3.12 venv, pip install -e .[dev], after commit; 2474 passed, 13 skipped without the new file); ruff check, ruff format --check, mypy clean"
+decisions_made: []
+measured: "origin/main bf3f0f2 (macOS, non-root, py3.12.12): atomic_write_text('/dev/null', 'x') -> PermissionError errno 1 on /dev/.null.<hex>.tmp; validate data/queries.jsonl --out /dev/null -> 'failed to write', exit 2; a FIFO with a reader -> the path became a 5-byte regular file and the reader got no data. After: /dev/null write returns and the node is still a character device; validate --out /dev/null exits 0; the FIFO reader received b'data\\n' and the path is still a FIFO with nothing else in the directory. Revert probe (io_utils.py at main, pycache cleared): 6 of 10 red; green = 4 controls (regular file replaced by rename, 0444 refused, directory refused, 0400 FIFO refused with EACCES). PR #332."
+context_for_next_session:
+  - "_is_special_file_RUNS_AFTER_THE_SYMLINK_RESOLVE_AND_BEFORE_refuse_unwritable_target_os_stat_then_not_S_ISREG_and_not_S_ISDIR_a_stat_failure_answers_False_so_the_normal_path_raises_it"
+  - "THE_WRITE_THROUGH_BRANCH_HAS_NO_TEMP_RENAME_FSYNC_CHMOD_OR_PARENT_MKDIR_and_an_OSError_from_the_open_or_write_propagates_unchanged"
+  - "SAME_CONTRACT_SHIPPED_IN_THE_SIBLING_REPOS_THE_SAME_NIGHT_this_repo_has_no_check_writable_bytes_or_multi_file_variant_so_only_atomic_write_text_changed"
+  - "FIFO_TESTS_USE_A_DAEMON_READER_THREAD_AND_A_10_S_JOIN_TIMEOUT_never_write_to_a_FIFO_in_a_test_without_one"
+followups: []
+---
