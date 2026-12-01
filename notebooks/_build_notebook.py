@@ -288,6 +288,11 @@ _LATENCY_CELL = dedent(
         ax.text(xi, val, _wall_label(val), ha="center", va="bottom", fontsize=9)
     ax.set_ylabel("Wall-clock (ms)")
     ax.set_title(f"Latency by strategy · embedder={embedder} · n_queries={n_queries}{dataset_note}")
+    # Fix the tick positions before labelling them, as charts 1 and 2 do.
+    # Without it matplotlib warns that the labels may not match the ticks, and
+    # the warning shipped in this cell's committed output (#331). The bars
+    # above sit at 0..n-1, so these are the positions the labels already had.
+    ax.set_xticks(range(len(strategies)))
     ax.set_xticklabels(strategies, rotation=12)
     ax.grid(True, axis="y", linestyle=":", linewidth=0.5, alpha=0.6)
     plt.tight_layout()
