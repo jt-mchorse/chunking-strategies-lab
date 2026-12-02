@@ -25,6 +25,7 @@ import codecs
 import contextlib
 import errno
 import os
+import re
 import secrets
 import stat
 from pathlib import Path
@@ -184,6 +185,99 @@ def _is_special_file(target: Path) -> bool:
     return not stat.S_ISREG(mode) and not stat.S_ISDIR(mode)
 
 
+# A path that names an OPEN DESCRIPTOR rather than a file: `/dev/stdout`,
+# `/dev/fd/3`, `/proc/self/fd/1`, `/proc/<pid>/fd/1`. The number is capped at
+# nine digits so `int()` of it always fits the C `int` that `os.dup` takes.
+_DESCRIPTOR_ALIAS = re.compile(
+    r"/dev/(?P<std>stdin|stdout|stderr)"
+    r"|(?:/dev|/proc/(?P<pid>self|[0-9]+))/fd/(?P<fd>0|[1-9][0-9]{0,8})"
+)
+_STD_DESCRIPTORS = {"stdin": 0, "stdout": 1, "stderr": 2}
+
+# Symlink hops `_descriptor_alias` follows before giving up, the kernel's own
+# limit on Linux (`MAXSYMLINKS`); a link loop ends there and answers None.
+_MAX_LINK_HOPS = 40
+
+
+def _descriptor_alias(path: str | Path) -> str | None:
+    """The descriptor alias *path* is or links to, e.g. `/dev/fd/1`, else None (#334).
+
+    This has to be decided on the path AS GIVEN, one symlink hop at a time,
+    because what the alias resolves to depends on the platform and on what the
+    descriptor is, and none of the answers is the alias:
+
+    - macOS, any descriptor: `realpath("/dev/stdout")` is `/dev/fd/1`, and
+      `os.stat` of it reports the file BEHIND the descriptor. Redirected to a
+      regular file it looked like one, and the temp file was attempted at
+      `/dev/fd/.1.<hex>.tmp`: `--out /dev/stdout > report.txt` exited 2 while
+      `--out /dev/stdout | cat` exited 0.
+    - Linux, descriptor on a regular file: `/dev/stdout` links to
+      `/proc/self/fd/1`, which links to the file itself, so `realpath` is the
+      file's real path and the helper would rename a new file over it. The
+      shell's descriptor is left on the orphaned inode, and with `>> log` every
+      earlier line is gone from the path.
+    - Linux, descriptor on a pipe: the last link reads `pipe:[N]`, a name that
+      does not exist, so `realpath` is a missing path inside `/proc/<pid>/fd/`.
+
+    Each hop is checked twice: as written, and with its directory part resolved
+    (the last component is left alone), so `/dev/fd/3` on Linux, where `/dev/fd`
+    is itself a link to `/proc/self/fd`, and a user's `out -> /dev/stdout` are
+    both found. A path that is none of these (every ordinary file, a missing
+    file, a link loop) answers None and takes the normal path unchanged.
+    """
+    try:
+        current = os.path.abspath(path)
+        for _ in range(_MAX_LINK_HOPS):
+            parent, name = os.path.split(current)
+            resolved = os.path.join(os.path.realpath(parent), name)
+            for candidate in (current, resolved):
+                if _DESCRIPTOR_ALIAS.fullmatch(candidate):
+                    return candidate
+            link = os.readlink(resolved)
+            current = os.path.normpath(os.path.join(os.path.dirname(resolved), link))
+    except (OSError, ValueError):
+        # Not a link (`readlink` raises EINVAL), missing, or unusable as a path.
+        pass
+    return None
+
+
+def _own_descriptor(alias: str) -> int | None:
+    """The descriptor number, if *alias* names one of THIS process's descriptors.
+
+    `/dev/stdout`, `/dev/fd/N`, `/proc/self/fd/N` and `/proc/<our pid>/fd/N` do;
+    `/proc/<another pid>/fd/N` does not and answers None.
+    """
+    match = _DESCRIPTOR_ALIAS.fullmatch(alias)
+    if match is None:
+        return None
+    if match["std"] is not None:
+        return _STD_DESCRIPTORS[match["std"]]
+    if match["pid"] in (None, "self", str(os.getpid())):
+        return int(match["fd"])
+    return None
+
+
+def _open_descriptor_alias(path: str | Path, alias: str) -> int:
+    """A new descriptor that writes where the one *alias* names writes (#334).
+
+    One of this process's own descriptors is duplicated with `os.dup`, which
+    shares the open file: the write lands at the descriptor's current position
+    (the end, under `>>`) and moves that position, so whatever the shell writes
+    next follows it. That is what opening `/dev/fd/N` does on macOS anyway; on
+    Linux opening `/proc/self/fd/N` makes a SEPARATE open file at offset 0, and
+    with the `O_TRUNC` of a plain `open(path, "w")` it would empty a `>> log`
+    first. Duplicating gives one answer on both.
+
+    Another process's descriptor (`/proc/<pid>/fd/N`, Linux only) cannot be
+    duplicated, so *path* is opened, without `O_CREAT` and without `O_TRUNC`,
+    and with `O_APPEND` so the text follows what is already there.
+    """
+    own = _own_descriptor(alias)
+    if own is not None:
+        return os.dup(own)
+    return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOCTTY)
+
+
 def atomic_write_text(path: str | Path, text: str, encoding: str = "utf-8") -> None:
     """Write *text* to *path* atomically.
 
@@ -204,7 +298,26 @@ def atomic_write_text(path: str | Path, text: str, encoding: str = "utf-8") -> N
     rename would replace the node with a regular file. An `OSError` from that
     open or write propagates like any other. A directory destination is still
     refused by the rename.
+
+    A destination that is an alias for an open descriptor (`/dev/stdout`,
+    `/dev/stderr`, `/dev/fd/N`, `/proc/self/fd/N`, `/proc/<pid>/fd/N`, or a
+    symlink to one) is written to that descriptor, with no temp file and no
+    rename, whatever the descriptor is open on: a terminal, a pipe or a regular
+    file (#334). See `_descriptor_alias` for why this is decided before the
+    path is resolved. NOTHING IS TRUNCATED: with `--out /dev/stdout >> log` the
+    earlier lines of `log` stay and *text* follows them, on macOS and on Linux.
+    This is deliberately not what `Path.write_text("/dev/stdout")` does on
+    Linux, where it re-opens the file with `O_TRUNC` and empties the log; a
+    descriptor is a stream its owner positioned, and the "contains exactly
+    *text*" promise above is about a file this helper was given by name. A
+    descriptor that is closed or not open for writing raises `OSError`
+    (`EBADF`).
     """
+    alias = _descriptor_alias(path)
+    if alias is not None:
+        with os.fdopen(_open_descriptor_alias(path, alias), "w", encoding=encoding) as out:
+            out.write(text)
+        return
     target = _resolve_symlinked_target(Path(path))
     if _is_special_file(target):
         with open(target, "w", encoding=encoding) as out:
