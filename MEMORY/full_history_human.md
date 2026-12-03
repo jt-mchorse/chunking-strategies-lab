@@ -3080,3 +3080,29 @@ notebook as plain JSON fails if any committed output is a warning or an
 error; it runs in CI's default install, where the other notebook tests
 skip. Two more tests execute the cells and check that nothing warns and
 that the latency chart keeps its ticks and labels. PR #333.
+
+## 2026-12-03 — `--out /dev/stdout` works whether stdout is piped or redirected to a file (#334)
+
+`validate --out /dev/stdout` exited 0 when its caller piped stdout and 2
+when its caller redirected stdout to a file. With a redirect, the operating
+system reports the redirected file when asked about `/dev/stdout`, so the
+write helper took it for an ordinary file and tried to create its temporary
+file inside `/dev/fd/`, which is not possible. The helper now checks first
+whether the path it was given is a name for an open descriptor
+(`/dev/stdout`, `/dev/stderr`, `/dev/fd/N`, the `/proc` spellings on Linux,
+or a symlink to any of them). If it is, the text is written to that
+descriptor directly, with no temporary file and no rename. Nothing is
+truncated: with `--out /dev/stdout >> log`, the earlier lines of the log
+stay and the report follows them. That is a deliberate difference from
+Python's own `Path.write_text("/dev/stdout")` on Linux, which empties the
+file first, and the docstring says so. Ordinary files behave as before.
+
+On macOS, the redirect, append, `/dev/stderr` and `/dev/fd/3` commands all
+went from exit 2 to exit 0 with the full 51-byte report. The 44 new tests
+run the real command under a shell that does the redirection. Linux could
+not be run locally, so the pull request's CI run was the Linux measurement:
+all 44 ran there, including the two `/proc` tests that skip on macOS, and
+passed on Python 3.11 and 3.12. The fix was started by a session that was
+interrupted on 2026-12-02 and was verified and finished in this one. The
+seven sibling repos that carry the same helper are not changed here.
+PR #335.

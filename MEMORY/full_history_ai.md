@@ -3552,3 +3552,24 @@ context_for_next_session:
   - "NOTEBOOK_READS_results_canonical_JSON_ONLY_re_executing_it_re_measures_nothing"
 followups: []
 ---
+
+---
+session: 2026-12-03T08:22Z
+issue: 334
+branch: session/2026-12-02-0823-issue-334
+focus: ATOMIC_WRITE_TEXT_EXITED_2_ON_OUT_DEV_STDOUT_WHEN_STDOUT_WAS_REDIRECTED_TO_A_FILE_NOW_A_DESCRIPTOR_ALIAS_IS_DECIDED_ON_THE_PATH_AS_GIVEN_AND_WRITTEN_THROUGH_A_DUP_OF_THE_DESCRIPTOR_WITH_NO_TEMP_NO_RENAME_NO_TRUNCATE
+phase: shipped
+delta:
+  files_changed: 2
+  tests_added: 44
+  suite: "macOS py3.12.12 fresh venv, pip install -e .[dev], after commit: 2529 passed, 16 skipped (2487 passed, 14 skipped without the new file). Linux CI on PR 335: 2534 passed, 11 skipped on both py3.11 and py3.12, with no skip from the new file. ruff check, ruff format --check, mypy clean"
+decisions_made: []
+measured: "origin/main fbed53e source (macOS, py3.12.12): validate data/queries.jsonl --out /dev/stdout piped -> 51 bytes, exit 0; with > o.txt -> exit 2, No such file or directory on /dev/fd/.1.<hex>.tmp, o.txt empty; with >> log -> exit 2; --out /dev/stderr 2> e.txt -> exit 2; --out /dev/fd/3 3> r.txt -> exit 2. After: all five exit 0 with 51 bytes, and the >> log run keeps the earlier line with the report after it. Revert probe (only the alias branch at the top of atomic_write_text removed, pycache cleared, macOS): 8 red, 34 green, 2 skipped of 44; green = the predicate tests, the piped and terminal arms, the closed and read-only descriptor arms, and the named rename control. A full restore of io_utils.py to main makes the test module fail to import. Work was started by an agent interrupted on 2026-12-02 (commit f7f4c4b) and verified, pushed and closed out in this session. PR 335."
+context_for_next_session:
+  - "_descriptor_alias_RUNS_FIRST_IN_atomic_write_text_ON_THE_PATH_AS_GIVEN_ONE_readlink_HOP_AT_A_TIME_UP_TO_40_BEFORE_ANY_realpath_OF_THE_LAST_COMPONENT"
+  - "AN_OWN_DESCRIPTOR_IS_os_dup_ED_NOT_REOPENED_so_the_write_lands_at_the_shared_position_and_nothing_is_truncated_this_differs_from_Path_write_text_on_Linux_which_reopens_with_O_TRUNC"
+  - "ANOTHER_PROCESSS_proc_pid_fd_N_IS_OPENED_O_WRONLY_O_APPEND_WITHOUT_O_CREAT_OR_O_TRUNC"
+  - "THE_TWO_proc_ARMS_SKIP_ON_MACOS_AND_RUN_ON_LINUX_CI_expected_report_bytes_come_from_a_run_to_a_regular_file_not_a_constant"
+  - "THE_SEVEN_SIBLING_REPOS_WITH_THIS_HELPER_WERE_NOT_CHANGED_HERE_the_coordinator_tracks_one_issue_per_repo"
+followups: []
+---
