@@ -3573,3 +3573,23 @@ context_for_next_session:
   - "THE_SEVEN_SIBLING_REPOS_WITH_THIS_HELPER_WERE_NOT_CHANGED_HERE_the_coordinator_tracks_one_issue_per_repo"
 followups: []
 ---
+
+---
+session: 2026-12-07T08:20Z
+issue: 336
+branch: session/2026-12-04-0826-issue-336
+focus: RUN_MATRIX_KS_ELEMENT_PAST_THE_INTEGER_STRING_LIMIT_LEFT_AS_A_TRACEBACK_AT_EXIT_1_NOW_REFUSED_WITH_THE_ERROR_LINE_AND_EXIT_2_AND_ARCHITECTURE_MD_SECTION_5_DESCRIBES_THE_ATOMIC_WRITE_HELPER_AS_IT_IS_TODAY
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 9
+  suite: "macOS py3.12.12, venv with pip install -e .[dev], after commit: 2538 passed, 16 skipped (2529 passed, 16 skipped without the new file). ruff check, ruff format --check, mypy clean"
+decisions_made: []
+measured: "origin/main 5f461fd (macOS, py3.12.12): run_matrix.py --ks <5000 nines> -> exit 1 with a ValueError traceback (Exceeds the limit (4300 digits) for integer string conversion); --ks abc -> exit 2 with the error line. After: the 5000-digit value -> exit 2, one error line naming the first 12 characters and (5000 digits), no results directory created. Revert probe (scripts/run_matrix.py restored to main, pycache cleared): 6 red, 3 green controls of 9. Other integer inputs checked: run_matrix.py has no type=int flag and no other int() call; chunking_lab.validate has no integer flag and no int() call; notebooks/_build_notebook.py has no flags, its generated cells call int(k) on results-JSON keys and were not changed. docs/architecture.md section 5 rewritten from io_utils.py: temp name .<base>.<hex>.tmp, callers run_matrix.py and validate --out, write-through for a device or FIFO (330) and for a descriptor alias (334). The source change was started by an agent interrupted on 2026-12-04 and kept as written; tests, the doc paragraph and close-out were done in this session. PR 337."
+context_for_next_session:
+  - "THE_KS_TESTS_RUN_THE_SCRIPT_IN_A_CHILD_WITH_X_int_max_str_digits_640_so_the_inputs_do_not_depend_on_the_default_4300"
+  - "AN_OVER_LONG_KS_ELEMENT_IS_NAMED_BY_ITS_FIRST_12_CHARACTERS_AND_ITS_DIGIT_COUNT_NOT_ECHOED_IN_FULL"
+  - "A_KS_VALUE_WITHIN_THE_LIMIT_HOWEVER_LARGE_STILL_GOES_TO_validate_ks_WHICH_OWNS_THE_SIGN_AND_EMPTINESS_RULES"
+  - "THE_NOTEBOOK_CELLS_int_k_ON_RESULTS_JSON_KEYS_WAS_LOOKED_AT_AND_LEFT_ALONE_it_is_a_file_read_in_a_cell_not_a_flag"
+followups: []
+---
