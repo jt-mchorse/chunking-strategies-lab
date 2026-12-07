@@ -369,12 +369,29 @@ matrix, and the matrix can run without the notebook stack installed.
 ## 5. Cross-cutting: atomic file writes (#33)
 
 `chunking_lab/io_utils.py` exposes `atomic_write_text`, the
-package-level helper that `scripts/run_matrix.py` (and any future
-operator-facing writer) routes through when persisting matrix
-results. It writes to a `<dest>.tmp` sibling in the same directory,
-`fsync`s, then `os.replace`s into place — operators reading
-`results/*.json` never see a half-written matrix from a
-`KeyboardInterrupt` mid-run.
+package-level helper that every operator-facing writer routes through:
+`scripts/run_matrix.py` for the per-strategy JSONs and `summary.md`,
+and `python -m chunking_lab.validate --out` for its report. For an
+ordinary file it creates a hidden sibling named `.<base>.<hex>.tmp` in
+the destination's directory (`<base>` is the destination's file name,
+shortened if the result would exceed the filesystem's name limit;
+`<hex>` is eight random hex digits), writes and `fsync`s it, copies an
+existing destination's permission bits onto it, then `os.replace`s it
+into place — operators reading `results/*.json` never see a
+half-written matrix from a `KeyboardInterrupt` mid-run. A symlinked
+destination is written through to the file it points at, and an
+existing read-only destination is refused with `PermissionError`
+instead of being renamed over.
+
+Two kinds of destination get no temp file and no rename, because the
+text is written straight to them:
+
+- an existing destination that is neither a regular file nor a
+  directory, such as the character device `/dev/null` or a FIFO (#330);
+- a name for an open descriptor — `/dev/stdout`, `/dev/stderr`,
+  `/dev/fd/N`, the `/proc/<pid>/fd/N` spellings on Linux, or a symlink
+  to one (#334). The descriptor is not truncated, so
+  `--out /dev/stdout >> log` keeps the earlier lines of `log`.
 
 **Why these decisions.**
 

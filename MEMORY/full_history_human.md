@@ -3106,3 +3106,35 @@ passed on Python 3.11 and 3.12. The fix was started by a session that was
 interrupted on 2026-12-02 and was verified and finished in this one. The
 seven sibling repos that carry the same helper are not changed here.
 PR #335.
+
+## 2026-12-07 — `--ks` with thousands of digits exits 2 instead of a traceback; the atomic-write paragraph matches the code (#336)
+
+`scripts/run_matrix.py --ks` followed by an integer of more than 4300
+digits exited 1 with a Python traceback. Python refuses to convert a
+decimal string that long, and the conversion sat on a line no error
+handler covered, so this was the one `--ks` mistake that did not get the
+script's usual `::error::` line and exit 2. The conversion is now handled.
+The message names the element by its first 12 characters and its digit
+count, because echoing 5000 digits would bury the message. Measured on
+macOS with Python 3.12.12: the 5000-digit value went from exit 1 with a
+traceback to exit 2 with one error line, and no results directory is
+created.
+
+The script has no other integer flag, `python -m chunking_lab.validate`
+has none, and the notebook builder takes no flags; the notebook cells
+convert the k keys of the results files, which is a file read and was
+left alone.
+
+The same issue reported a stale sentence in `docs/architecture.md`
+section 5, which said the write helper uses a `<dest>.tmp` file. The
+paragraph now says what the helper does today: the hidden
+`.<base>.<hex>.tmp` temp name, the two commands that call it, and that a
+device, a FIFO or a descriptor name such as `/dev/stdout` is written
+directly with no temp file.
+
+Nine new tests run the script in a child process with the interpreter's
+limit set to 640 digits on the command line, so they do not depend on the
+default. With the script change reverted, 6 go red and 3 stay green as
+intended controls. The script change was started by a session interrupted
+on 2026-12-04; this session checked it, added the tests and the
+documentation, and finished. PR #337.
