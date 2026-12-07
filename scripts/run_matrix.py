@@ -485,7 +485,27 @@ def main(argv: list[str] | None = None) -> int:
             f"--ks must be a comma-separated list of integers; got {args.ks!r} "
             f"(not a plain decimal integer: {bad!r})"
         )
-    ks = tuple(int(k) for k in elements)
+    # The digit check above does not bound the length, and `int()` refuses a
+    # decimal string past the interpreter's integer-string limit (4300 digits by
+    # default on Python 3.11+) with a `ValueError` of its own (#336). That
+    # conversion sat outside the `try` below, so `--ks 999...9` with 5000 digits
+    # was the one `--ks` mistake that still left as a traceback at exit 1. The
+    # element is named by its first digits and its length: echoing all of it
+    # would put thousands of digits on the error line.
+    converted: list[int] = []
+    too_long: list[str] = []
+    for element in elements:
+        try:
+            converted.append(int(element))
+        except ValueError:
+            digits = element.lstrip("-")
+            too_long.append(f"{element[:12]}... ({len(digits)} digits)")
+    if too_long:
+        return _fail(
+            "--ks must be a comma-separated list of integers; too many digits to "
+            f"read as an integer: {', '.join(too_long)}"
+        )
+    ks = tuple(converted)
     try:
         validate_ks(ks)
     except ValueError as e:
