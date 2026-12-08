@@ -391,7 +391,10 @@ text is written straight to them:
 - a name for an open descriptor — `/dev/stdout`, `/dev/stderr`,
   `/dev/fd/N`, the `/proc/<pid>/fd/N` spellings on Linux, or a symlink
   to one (#334). The descriptor is not truncated, so
-  `--out /dev/stdout >> log` keeps the earlier lines of `log`.
+  `--out /dev/stdout >> log` keeps the earlier lines of `log`. When the
+  descriptor is one of the process's own, `sys.stdout` and `sys.stderr`
+  are flushed first, so the text follows what the process has already
+  printed (#338).
 
 **Why these decisions.**
 
