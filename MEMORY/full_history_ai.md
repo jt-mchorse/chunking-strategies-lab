@@ -3593,3 +3593,24 @@ context_for_next_session:
   - "THE_NOTEBOOK_CELLS_int_k_ON_RESULTS_JSON_KEYS_WAS_LOOKED_AT_AND_LEFT_ALONE_it_is_a_file_read_in_a_cell_not_a_flag"
 followups: []
 ---
+
+---
+session: 2026-12-08T08:24Z
+issue: 338
+branch: session/2026-12-08-0820-issue-338
+focus: ATOMIC_WRITE_TEXT_TO_DEV_STDOUT_LANDED_BEFORE_TEXT_THE_PROCESS_HAD_ALREADY_PRINTED_NOW_THE_OWN_DESCRIPTOR_BRANCH_FLUSHES_SYS_STDOUT_AND_SYS_STDERR_BEFORE_THE_DUP
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 35
+  suite: "macOS py3.12.12, fresh venv with pip install -e .[dev], after commit: 2572 passed, 17 skipped (2538 passed, 16 skipped on unfixed source without the new file). ruff check, ruff format --check, mypy clean"
+decisions_made: []
+measured: "origin/main f9bb256 (macOS, py3.12.12), a child that prints two lines, calls atomic_write_text('/dev/stdout', one JSON line), prints 'after': piped to cat -> JSON, line 1, line 2, after; > file -> the same order; >> file holding one line -> earlier line, JSON, line 1, line 2, after; target /dev/fd/3 with 3>&1 piped -> JSON first. stderr target with 2> file was already in order. run_matrix.py --results-dir T --canonical-out piped to cat with T/summary.md a symlink to /dev/stdout: summary heading on the first output line, the five per-strategy lines last. After: every case prints line 1, line 2, JSON, after; run_matrix prints the five per-strategy lines and then the summary. Children started with stdout and stderr closed (both None) and a child that closed sys.stdout itself still write to /dev/fd/3 and exit 0; a closed target descriptor still raises OSError EBADF. Revert probe (io_utils.py at origin/main, pycache cleared) over the new file: 9 failed, 25 passed, 1 skipped; the 25 green are 2 named controls plus 23 cases that guard the fix (unflushable streams, closed descriptors). Those were checked against the fix with its None check and exception suppression removed: 18 failed, 16 passed, 1 skipped. The one skip is the /proc/self/fd/1 spelling, which needs Linux. PR 339."
+context_for_next_session:
+  - "_flush_standard_streams_IS_CALLED_ONLY_IN_THE_OWN_DESCRIPTOR_ARM_OF_open_descriptor_alias_BEFORE_os_dup_not_for_another_pids_proc_fd_and_not_for_an_ordinary_file"
+  - "IT_FLUSHES_sys_stdout_sys_stderr_AND_sys___stdout___sys___stderr___WHATEVER_THE_TARGET_NUMBER_because_3_redirected_to_1_shares_stdouts_open_file"
+  - "A_STREAM_THAT_IS_None_CLOSED_DETACHED_WITHOUT_flush_OR_RAISING_OSError_IS_SKIPPED_the_write_still_happens_and_reports_its_own_error"
+  - "THIS_REPO_HAS_NO_check_writable_so_the_rag_production_kit_449_agreement_change_had_nothing_to_port"
+  - "ORDER_TESTS_RUN_A_CHILD_UNDER_sh_BECAUSE_pytest_REPLACES_sys_stdout_the_unflushable_stream_arms_run_in_process_with_monkeypatch_on_sys"
+followups: []
+---

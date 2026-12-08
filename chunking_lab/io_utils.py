@@ -28,6 +28,7 @@ import os
 import re
 import secrets
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -257,6 +258,39 @@ def _own_descriptor(alias: str) -> int | None:
     return None
 
 
+def _flush_standard_streams() -> None:
+    """Flush what this process has printed, before a write to one of its descriptors (#338).
+
+    `print` goes to `sys.stdout`, which holds the text in a buffer whenever
+    stdout is a pipe or a file and hands it to the descriptor when the buffer
+    fills or the interpreter exits. `atomic_write_text("/dev/stdout", ...)`
+    writes to a duplicate of descriptor 1 directly, so without this the text
+    it wrote came out BEFORE the lines printed earlier: two printed lines and
+    then a JSON payload reached `| cat` as the payload first.
+
+    Both streams are flushed whichever own descriptor is the target, because
+    the number does not say what it shares an open file with: `3>&1` makes
+    `/dev/fd/3` the same pipe as stdout, and `2>&1` does the same for stderr.
+    `sys.__stdout__` and `sys.__stderr__` are flushed as well, since a caller
+    that swapped `sys.stdout` (`contextlib.redirect_stdout`) may have printed
+    to the original before the swap.
+
+    A stream that cannot be flushed is skipped, never raised: it is `None`
+    when the descriptor was closed at start-up (`>&-`) or under `pythonw`,
+    `flush` raises `ValueError` once the stream is closed or detached and
+    `OSError` when its descriptor is gone or its reader has left, and a
+    stand-in object need not have `flush` at all. None of those is a failure
+    of the write the caller asked for, which is reported on its own terms.
+    """
+    seen: set[int] = set()
+    for stream in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__):
+        if stream is None or id(stream) in seen:
+            continue
+        seen.add(id(stream))
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            stream.flush()
+
+
 def _open_descriptor_alias(path: str | Path, alias: str) -> int:
     """A new descriptor that writes where the one *alias* names writes (#334).
 
@@ -268,12 +302,17 @@ def _open_descriptor_alias(path: str | Path, alias: str) -> int:
     with the `O_TRUNC` of a plain `open(path, "w")` it would empty a `>> log`
     first. Duplicating gives one answer on both.
 
+    Python's own buffered text for stdout and stderr is flushed before the
+    duplicate is made (#338), so "the descriptor's current position" is after
+    everything this process has already printed. See `_flush_standard_streams`.
+
     Another process's descriptor (`/proc/<pid>/fd/N`, Linux only) cannot be
     duplicated, so *path* is opened, without `O_CREAT` and without `O_TRUNC`,
     and with `O_APPEND` so the text follows what is already there.
     """
     own = _own_descriptor(alias)
     if own is not None:
+        _flush_standard_streams()
         return os.dup(own)
     return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOCTTY)
 
@@ -311,7 +350,9 @@ def atomic_write_text(path: str | Path, text: str, encoding: str = "utf-8") -> N
     descriptor is a stream its owner positioned, and the "contains exactly
     *text*" promise above is about a file this helper was given by name. A
     descriptor that is closed or not open for writing raises `OSError`
-    (`EBADF`).
+    (`EBADF`). When the descriptor is one of this process's own, `sys.stdout`
+    and `sys.stderr` are flushed first, so *text* follows what the process has
+    already printed instead of overtaking it (#338).
     """
     alias = _descriptor_alias(path)
     if alias is not None:

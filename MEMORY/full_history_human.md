@@ -3138,3 +3138,38 @@ default. With the script change reverted, 6 go red and 3 stay green as
 intended controls. The script change was started by a session interrupted
 on 2026-12-04; this session checked it, added the tests and the
 documentation, and finished. PR #337.
+
+## 2026-12-08 — Text written to `/dev/stdout` now follows what the process already printed (#338)
+
+When a destination is `/dev/stdout`, `/dev/fd/N` or a symlink to one,
+`atomic_write_text` writes to a duplicate of that descriptor (#334). It
+did not flush Python's own output buffer first. With stdout going to a
+pipe or a file, lines the process had already printed were still waiting
+in that buffer, so the helper's text came out ahead of them. Measured on
+macOS with Python 3.12.12: a script that printed two lines and then wrote
+a JSON line to `/dev/stdout` produced the JSON line first, for `| cat`,
+for `> file` and for `>> file`. Through the command line this showed up
+when `summary.md` in the results directory was a symlink to
+`/dev/stdout`: `scripts/run_matrix.py` printed the summary before the
+five per-strategy lines it had printed earlier.
+
+The helper now flushes `sys.stdout` and `sys.stderr` before it duplicates
+one of the process's own descriptors. It also flushes the interpreter's
+original streams, for a caller that printed and then swapped
+`sys.stdout`. It flushes whatever the descriptor number is, because
+`3>&1` makes descriptor 3 the same pipe as stdout. A stream that is
+`None` (the descriptor was closed when Python started), closed, detached
+or failing to flush is skipped, and the write goes ahead. After the
+change every case above prints in program order.
+
+The sibling fix in rag-production-kit (#449) also changed that repo's
+`check_writable`. This repo has no such function, and its writer already
+duplicated the descriptor, so the flush was the only missing piece.
+
+The new test file has 35 cases; 34 run on macOS and one, the
+`/proc/self/fd/1` spelling, runs only on Linux. With the source change
+reverted, 9 fail and 25 pass. The 25 are two intended controls and 23
+cases that protect the fix from raising on a stream it cannot flush;
+with the `None` check and the error handling removed from the fix, 18
+cases fail. Full suite: 2538 passed and 16 skipped before, 2572 passed
+and 17 skipped after. PR #339.
