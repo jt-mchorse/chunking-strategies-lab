@@ -3614,3 +3614,25 @@ context_for_next_session:
   - "ORDER_TESTS_RUN_A_CHILD_UNDER_sh_BECAUSE_pytest_REPLACES_sys_stdout_the_unflushable_stream_arms_run_in_process_with_monkeypatch_on_sys"
 followups: []
 ---
+
+---
+session: 2026-12-10T08:31Z
+issue: 340
+branch: session/2026-12-09-0830-issue-340
+focus: VALIDATE_WITHOUT_OUT_WROTE_THE_REPORT_WITH_A_BARE_SYS_STDOUT_WRITE_SO_A_CLOSED_STDOUT_WAS_A_TRACEBACK_AT_EXIT_1_AND_A_BROKEN_PIPE_EXIT_120_NOW_EXIT_2_WITH_ONE_LINE
+phase: shipped
+delta:
+  files_changed: 2
+  tests_added: 36
+  suite: "2601 passed, 24 skipped on py3.11.14 and py3.12.12, fresh venvs from pip install -e .[dev]; main e6eae9b is 2572 passed, 17 skipped; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main e6eae9b, macOS py3.11.14, validate data/queries.jsonl: stdout closed -> AttributeError traceback exit 1; stdout a pipe with the read end closed -> exit 120 with and without --json. After: 'failed to write the report to stdout: stdout is closed' exit 2, and '... [Errno 32] Broken pipe' exit 2. Revert probe (validate.py from origin/main, tests kept, pycache cleared): 24 red, 5 green controls, 7 skipped. The 7 skipped are the /dev/full cases, which do not exist on macOS. PR #341."
+context_for_next_session:
+  - "THE_FLUSH_IS_INSIDE_THE_GUARD_stdout_is_block_buffered_on_a_pipe_so_write_only_fills_the_buffer_and_the_error_is_raised_by_the_flush"
+  - "A_FAILED_STREAM_IS_POINTED_AT_THE_NULL_DEVICE_SO_THE_INTERPRETERS_EXIT_FLUSH_SUCCEEDS_otherwise_the_exit_status_becomes_120_whatever_main_returned"
+  - "THE_ERROR_LINE_ITSELF_MUST_NOT_RAISE_WHEN_STDERR_IS_NONE_CLOSED_OR_ON_THE_SAME_BROKEN_PIPE_exit_2_either_way"
+  - "RESUMED_FROM_UNCOMMITTED_WORK_LEFT_BY_THE_2026_12_09_SESSION_code_and_tests_kept_unchanged_after_reproducing_on_main_and_running_the_probe_and_gates"
+  - "NOT_DONE_scripts_run_matrix_py_print_lines_under_a_broken_pipe_and_other_error_paths_with_stderr_closed_the_issue_lists_both_as_out_of_scope"
+  - "NOT_VERIFIED_LOCALLY_the_seven_dev_full_cases_first_run_is_the_CI_run_on_PR_341"
+followups: []
+---
