@@ -73,7 +73,9 @@ names it, so the validator refuses the corpora ``load_corpus`` refuses (#268).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -475,6 +477,78 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _point_at_devnull(stream: object) -> None:
+    """Send what is left in *stream*'s buffer to the null device (#340).
+
+    A write or flush that fails leaves the text in the stream's buffer, and the
+    interpreter flushes `sys.stdout` and `sys.stderr` once more as it exits.
+    That second attempt fails the same way, prints "Exception ignored ...
+    BrokenPipeError" and replaces the exit status with 120, whatever `main`
+    returned. Re-pointing the stream's descriptor at the null device, as the
+    Python documentation's note on SIGPIPE does, lets the exit flush succeed,
+    so the status `main` chose is the one the caller sees.
+
+    Nothing is done for a stream with no descriptor of its own (an in-memory
+    stand-in, a closed or detached stream), and nothing here raises.
+    """
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        fd = stream.fileno()  # type: ignore[attr-defined]
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, fd)
+        finally:
+            os.close(devnull)
+
+
+def _write_report_to_stdout(rendered: str) -> str | None:
+    """Write *rendered* to `sys.stdout` and flush it; the reason it failed, or `None` (#340).
+
+    The flush is inside the guard because stdout is block-buffered when it is a
+    pipe or a file: `write` only fills the buffer, and the failure (`EPIPE` when
+    the reader has gone, `ENOSPC` on a full device, `EBADF`) is raised by the
+    flush, which otherwise happens after `main` has returned.
+
+    `sys.stdout` is `None` when descriptor 1 was closed before start-up (`>&-`);
+    that is a destination that cannot be written, not a crash. `ValueError`
+    covers a stream that has been closed or detached, and a stream encoding
+    that cannot represent the text (`PYTHONIOENCODING=ascii`).
+    """
+    stream = sys.stdout
+    if stream is None:
+        return "stdout is closed"
+    try:
+        stream.write(rendered)
+        stream.flush()
+    except OSError as e:
+        _point_at_devnull(stream)
+        return str(e)
+    except ValueError as e:
+        return str(e)
+    return None
+
+
+def _write_error_line(message: str) -> None:
+    """Write *message* to stderr without raising when stderr cannot be written (#340).
+
+    The line reports a stdout that could not be written, and the two often fail
+    together (`2>&1` into a pipe whose reader has gone, both closed by a
+    supervisor). An exception here would turn the exit 2 the caller is about to
+    return back into a traceback at exit 1, or into 120 at the exit flush, so a
+    stderr that is `None`, closed or failing is skipped: the exit status still
+    says the report was not written.
+    """
+    stream = sys.stderr
+    if stream is None:
+        return
+    try:
+        stream.write(message)
+        stream.flush()
+    except OSError:
+        _point_at_devnull(stream)
+    except ValueError:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
@@ -533,7 +607,14 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f"failed to write {args.out}: {e}\n")
             return 2
     else:
-        sys.stdout.write(rendered)
+        # The same contract for the default destination (#340): this was a bare
+        # `sys.stdout.write`, so a clean file exited 1 with a traceback under
+        # `>&-` and 120 when the reader of a pipe had gone, where
+        # `--out /dev/stdout` exits 2 with one line.
+        failure = _write_report_to_stdout(rendered)
+        if failure is not None:
+            _write_error_line(f"failed to write the report to stdout: {failure}\n")
+            return 2
     return 0 if report.ok else 1
 
 

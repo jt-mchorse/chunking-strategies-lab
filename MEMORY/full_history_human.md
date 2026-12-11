@@ -3173,3 +3173,31 @@ cases that protect the fix from raising on a stream it cannot flush;
 with the `None` check and the error handling removed from the fix, 18
 cases fail. Full suite: 2538 passed and 16 skipped before, 2572 passed
 and 17 skipped after. PR #339.
+
+## 2026-12-10 — `validate` with an unwritable stdout exits 2 (#340)
+
+`python -m chunking_lab.validate <file>` without `--out` wrote its report
+with a bare `sys.stdout.write`. With stdout closed (`>&-`) a clean file
+exited 1, the code that means "findings", with a traceback. With stdout a
+pipe whose reader had gone, the command exited 120, because the failure only
+surfaced when the interpreter flushed at exit. `--out /dev/stdout` already
+exited 2 with one line in both cases.
+
+The default destination now behaves the same way. The write and the flush
+are inside one guard, a missing `sys.stdout` counts as a write failure, and
+the command prints `failed to write the report to stdout: <reason>` and
+exits 2. After a failed flush the stream is pointed at the null device so
+the interpreter's own flush at exit cannot fail again and overwrite the exit
+status. The error line is written so it cannot raise when stderr is
+unwritable too.
+
+36 new test cases; 29 run on macOS and 7 need `/dev/full`, which only Linux
+has, so those first run in CI. With the source change reverted, 24 fail and
+5 pass as controls. The suite is 2601 passed, 24 skipped on Python 3.11 and
+3.12 (2572 passed, 17 skipped on main).
+
+The code and tests were written by the 2026-12-09 session, which was
+interrupted before committing. This session reproduced the issue on main,
+ran the revert probe and the gates, and kept the change as written.
+`scripts/run_matrix.py` under a broken pipe is out of scope, as the issue
+says. PR #341.
