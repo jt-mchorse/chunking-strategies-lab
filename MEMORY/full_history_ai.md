@@ -3636,3 +3636,26 @@ context_for_next_session:
   - "NOT_VERIFIED_LOCALLY_the_seven_dev_full_cases_first_run_is_the_CI_run_on_PR_341"
 followups: []
 ---
+
+---
+session: 2026-12-15T08:24Z
+issue: 342
+branch: session/2026-12-14-0824-issue-342
+focus: RUN_MATRIX_CRASHED_ON_A_NON_UTF8_STDOUT_AT_THE_PROGRESS_LINES_ARROW_AFTER_THE_FIRST_JSON_NOW_MAIN_RUNS_WITH_STDOUT_ON_THE_BACKSLASHREPLACE_HANDLER
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 19
+  suite: "2620 passed, 24 skipped on py3.11.14 and py3.12.12, fresh venvs from pip install -e .[dev], after commit; main 47d793d is 2601 passed, 24 skipped per the previous block; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 47d793d, macOS py3.11.14, PYTHONIOENCODING=ascii python scripts/run_matrix.py --results-dir T: UnicodeEncodeError traceback at the progress print, exit 1, 1 file in T; --help under the same setting: traceback exit 1. After: exit 0, empty stderr, 6 files (5 JSONs and the summary), arrow printed as \\u2192; latin-1 exit 0 with 6 files; --help exit 0 with the dashes as \\u2014; utf-8 stdout prints the arrow itself as before. Revert probe (scripts/run_matrix.py from origin/main, tests kept, pycache cleared): 12 red, 7 green. The 7 green are 3 controls that the child's stdout cannot encode the arrow, 1 control that a utf-8 stdout is unchanged, and 3 unit tests of the io_utils helper, which that probe left in place; with io_utils.py reverted too the file fails at import. PR 343."
+context_for_next_session:
+  - "io_utils_backslashreplace_stdout_IS_A_CONTEXT_MANAGER_USED_AS_A_DECORATOR_ON_run_matrix_main_so_inspect_getsource_of_main_still_returns_the_body_test_run_matrix_exit_codes_reads"
+  - "IT_RECONFIGURES_sys_stdout_errors_AND_RESTORES_THE_PREVIOUS_HANDLER_ON_EXIT_a_stdout_that_is_None_has_no_reconfigure_or_is_closed_is_left_alone"
+  - "display_path_ONLY_HELPS_A_UTF8_STREAM_it_encodes_to_utf8_so_a_non_ASCII_path_on_an_ascii_stdout_passes_through_it_unchanged"
+  - "SWEEP_validate_PRINTS_ASCII_TEXT_ONLY_and_a_non_ASCII_queries_path_on_an_ascii_stdout_is_the_exit_2_line_340_chose_not_changed"
+  - "SWEEP_notebooks_build_notebook_prints_only_wrote_path_and_capture_demo_sh_uses_shell_printf_neither_changed_build_notebook_was_not_run"
+  - "CHILD_TESTS_SET_PYTHONIOENCODING_AND_PYTHONUTF8_0_THEMSELVES_AND_CAPTURE_BYTES_ascii_latin_1_ascii_strict_and_a_utf_8_control"
+  - "NOT_VERIFIED_LOCALLY_Linux_and_Windows_and_a_real_ISO_8859_1_locale_the_CI_run_on_PR_343_is_the_first_Linux_run"
+followups: []
+---
