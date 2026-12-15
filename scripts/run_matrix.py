@@ -48,7 +48,11 @@ from chunking_lab import corpus as corpus_mod  # noqa: E402
 from chunking_lab import queries as queries_mod  # noqa: E402
 from chunking_lab.corpus import load_corpus  # noqa: E402
 from chunking_lab.embedder import CANONICAL_EMBEDDING_MODEL, Embedder, HashEmbedder  # noqa: E402
-from chunking_lab.io_utils import atomic_write_text, display_path  # noqa: E402
+from chunking_lab.io_utils import (  # noqa: E402
+    atomic_write_text,
+    backslashreplace_stdout,
+    display_path,
+)
 from chunking_lab.metrics import (  # noqa: E402
     RetrievalRun,
     _embedder_model_name,
@@ -421,6 +425,13 @@ def _release_stamp(results_dir: Path, stamp: str) -> None:
     _reservation(results_dir, stamp).unlink(missing_ok=True)
 
 
+# Every stdout line below -- the per-strategy lines with their arrow, the dash
+# an absent cell prints, the `--help` text built from this module's docstring
+# -- holds characters an ASCII or Latin-1 stdout cannot encode. Under a strict
+# handler the first progress line raised `UnicodeEncodeError` after the first
+# JSON was on disk: a traceback at exit 1, four JSONs and the summary missing
+# (#342). The files themselves are always written as UTF-8 and do not change.
+@backslashreplace_stdout()
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(

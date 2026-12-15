@@ -29,6 +29,7 @@ import re
 import secrets
 import stat
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -437,6 +438,44 @@ def display_path(path: str | os.PathLike[str]) -> str:
     """
     text = os.fspath(path)
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+@contextlib.contextmanager
+def backslashreplace_stdout() -> Iterator[None]:
+    """Give `sys.stdout` the `backslashreplace` error handler for the block (#342).
+
+    `display_path` makes one string safe for a UTF-8 writer. It cannot help when
+    the stream itself is not UTF-8 (`PYTHONIOENCODING=ascii`, an ISO-8859-1
+    locale): there a literal arrow or dash in a progress line, a non-ASCII path
+    or the `--help` text raised `UnicodeEncodeError` and a clean run exited 1
+    with a traceback after its first file was written. Switching the handler on
+    the stream covers every line written to it, `argparse` output included, and
+    is the handler `sys.stderr` always has, so a character reads the same on
+    both channels (`\\u2192`). A stream that can encode the text writes it
+    unchanged, so output on a UTF-8 stdout is the same as before.
+
+    The stream's own handler is put back on exit, so an in-process caller's
+    `sys.stdout` is left as it was. Nothing is done for a stdout that is `None`
+    (descriptor 1 closed at start-up), has no `reconfigure` (an in-memory
+    stand-in) or refuses it (closed or detached); the caller's own writes then
+    behave as they did. Usable as a decorator.
+    """
+    stream = sys.stdout
+    reconfigure = getattr(stream, "reconfigure", None)
+    previous = getattr(stream, "errors", None)
+    switched = False
+    if callable(reconfigure) and isinstance(previous, str):
+        # `reconfigure` flushes first, so OSError covers a stream that cannot
+        # be flushed; ValueError a closed or detached one.
+        with contextlib.suppress(OSError, ValueError):
+            reconfigure(errors="backslashreplace")
+            switched = True
+    try:
+        yield
+    finally:
+        if switched and callable(reconfigure):
+            with contextlib.suppress(OSError, ValueError):
+                reconfigure(errors=previous)
 
 
 def copy_json_value(value: Any) -> Any:

@@ -3201,3 +3201,36 @@ interrupted before committing. This session reproduced the issue on main,
 ran the revert probe and the gates, and kept the change as written.
 `scripts/run_matrix.py` under a broken pipe is out of scope, as the issue
 says. PR #341.
+
+## 2026-12-15 — `run_matrix.py` finishes on a stdout that is not UTF-8 (#342)
+
+`scripts/run_matrix.py` prints one progress line per strategy, and that line
+contains an arrow character. When stdout could not encode it
+(`PYTHONIOENCODING=ascii`, or an ISO-8859-1 locale) the first progress line
+raised `UnicodeEncodeError` after the first strategy's JSON was already on
+disk. The run ended with a traceback at exit 1, with four JSONs and the
+summary missing. `--help` crashed the same way on the em dashes in the
+module docstring. #325 had made the path in the progress line safe, but
+only for a UTF-8 stream: `display_path` encodes to UTF-8, so it does nothing
+for a character the stream's own encoding lacks.
+
+`main` now runs with `sys.stdout` switched to the `backslashreplace` error
+handler, the one `sys.stderr` always uses, and the stream's previous handler
+is put back when `main` returns. The helper is
+`io_utils.backslashreplace_stdout`, applied as a decorator so the body of
+`main` is untouched. On an ASCII stdout the arrow prints as `→`; on a
+UTF-8 stdout the output is the same as before. The JSON and summary files
+are written as UTF-8 either way.
+
+The issue asked for a sweep of the other entry points. `chunking_lab.validate`
+prints ASCII text only; with a non-ASCII queries path on an ASCII stdout it
+exits 2 with one line, which is what #340 decided, so it was left alone.
+`notebooks/_build_notebook.py` prints only `wrote <path>`, and
+`scripts/capture_demo.sh` prints through shell `printf`, which writes bytes.
+Neither was changed, and the notebook builder was not run.
+
+19 new test cases. The child-process ones set `PYTHONIOENCODING` themselves,
+so they do not depend on the machine's locale. With `run_matrix.py` reverted,
+12 fail and 7 pass; the 7 are four controls and three unit tests of the
+helper, which that probe left in place. The suite is 2620 passed, 24 skipped
+on Python 3.11 and 3.12. Linux was not run locally. PR #343.
