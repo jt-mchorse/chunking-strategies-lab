@@ -71,6 +71,13 @@ category minus the characters `str.isspace()` recognises (`Cc`: NUL, BEL, ESC,
 DELETE, the C1 block — #171). A snippet spanning a newline is still legal: that
 was the reason `Cc` was excluded wholesale, and it is exactly as wide as
 *newline*, so the ten whitespace controls stay accepted and the other 55 do not.
+It also covers Unicode's `Default_Ignorable_Code_Point` property, which is not a
+general category: besides the `Cf` characters above it holds the variation
+selectors (U+FE0F follows any emoji pasted from a chat), U+034F, the Hangul
+fillers and reserved code points (#344). `unicodedata` does not expose the
+property, so the ranges are committed in `chunking_lab/queries.py`, extracted
+from `DerivedCoreProperties.txt` for Unicode 14.0.0 through 17.0.0, where they
+are identical.
 `question` is deliberately outside the rule — it is only ever embedded, never
 compared, and a directional mark is legitimate inside RTL question text.
 

@@ -86,7 +86,7 @@ JSON-shape errors (`malformed_json`, `not_an_object`), per-field schema
 gaps (`missing_<field>`, `non_string_<field>`, `empty_<field>` for each
 of `id` / `question` / `expected_doc` / `expected_snippet`), golden-data
 corruption that survives `str.strip()` (`invisible_char_<field>` for the
-three matched fields `id` / `expected_doc` / `expected_snippet`, #162/#171;
+three matched fields `id` / `expected_doc` / `expected_snippet`, #162/#171/#344;
 `unencodable_char_<field>` — a lone surrogate — for all four fields, #216),
 uniqueness (`duplicate_id`), the empty-file case (`empty`), and — when
 `corpus_dir` is passed — the cross-file invariants

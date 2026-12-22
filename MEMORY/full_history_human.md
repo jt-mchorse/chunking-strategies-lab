@@ -3234,3 +3234,40 @@ so they do not depend on the machine's locale. With `run_matrix.py` reverted,
 12 fail and 7 pass; the 7 are four controls and three unit tests of the
 helper, which that probe left in place. The suite is 2620 passed, 24 skipped
 on Python 3.11 and 3.12. Linux was not run locally. PR #343.
+
+## 2026-12-22 — The invisible-character lint now covers every default-ignorable character (#344)
+
+The golden-data lint refuses invisible characters in the three matched
+fields (`id`, `expected_doc`, `expected_snippet`). Its rule was two Unicode
+general categories: `Cf` (#162) and the non-whitespace part of `Cc` (#171).
+Unicode's own list of code points that render as nothing is the
+`Default_Ignorable_Code_Point` property, and that list is not two
+categories. It also holds the variation selectors, U+034F, the four Hangul
+fillers and a set of reserved code points. U+FE0F is the likely one in
+practice, because it follows any emoji pasted from a chat.
+
+On main, q01 with U+FE0F, U+034F or U+3164 appended to `expected_snippet`
+validated CLEAN, loaded, and scored recall 1.000 and snippet-hit 0.000 at
+k=30. U+FE0F appended to `expected_doc` gave recall 0.000 and snippet-hit
+1.000. Two rows with ids `q01` and `q01` plus U+FE0F both loaded.
+
+`chunking_lab/queries.py` now carries the property as a table of 17 ranges
+(4174 code points), because `unicodedata` does not expose it. The table was
+extracted from `DerivedCoreProperties.txt` for Unicode 14.0.0, 15.0.0,
+15.1.0, 16.0.0 and 17.0.0 and is identical in all five; a constant beside it
+names those versions. `_is_invisible` is the union of the two old rules and
+the table, so `Query`, `load_queries` and `validate_queries` refuse the same
+rows with the existing `invisible_char_<field>` code. The `Cf` rule stays
+because some `Cf` characters, such as U+0600, are not in the property.
+
+Two things were left out on purpose. There is no exception for U+FE0F after
+an emoji; U+200D was already refused, so this is consistent, and an
+exception would be a decision. Nothing compares the table to the
+interpreter's Unicode version at run time, so a future Unicode version that
+changes the property needs the extraction run again.
+
+85 new test cases. With the new arm removed from `_is_invisible`, 47 fail
+and 38 pass; the 38 are 15 tests of the table itself and 23 controls. The
+suite is 2705 passed, 24 skipped on Python 3.11 and 3.12. Linux and Python
+3.13 were not run locally. On Python 3.14 one unrelated test,
+`test_closed_stdout_object_returns_2`, fails on main as well. PR #345.

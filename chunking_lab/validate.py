@@ -43,11 +43,15 @@ match ``load_queries``):
                                  whitespace-only* (one per required field;
                                  #92 — a blank field corrupts metrics the same
                                  way an empty one does).
-- ``invisible_char_<field>``   — a Unicode format (Cf) character such as
-                                 U+200B or U+FEFF, which ``str.strip()``
-                                 leaves in place, in one of the three
+- ``invisible_char_<field>``   — a character that renders as nothing and
+                                 that ``str.strip()`` leaves in place: a
+                                 Unicode format (Cf) character such as
+                                 U+200B or U+FEFF (#162), a control (Cc)
+                                 character that is not whitespace (#171),
+                                 or any other default-ignorable code point
+                                 such as U+FE0F (#344). In one of the three
                                  matched fields ``id`` / ``expected_doc`` /
-                                 ``expected_snippet`` (#162/#171).
+                                 ``expected_snippet``.
 - ``unencodable_char_<field>`` — a lone surrogate, which has no UTF-8
                                  encoding, in any of the four fields (#216).
 - ``duplicate_id``           — same ``id`` seen at multiple lines.
@@ -406,7 +410,9 @@ def _validate_row(obj: dict[str, Any], line_no: int) -> list[ValidationFinding]:
         # whitespace, and misses the Unicode *format* (Cf) characters that
         # `str.isspace()` deliberately excludes -- U+200B, U+FEFF, U+2060,
         # U+00AD. They are invisible in an editor and silently turn a
-        # published recall@k or snippet-hit@k into 0.000 (#162). Reported here
+        # published recall@k or snippet-hit@k into 0.000 (#162). So do the
+        # non-whitespace controls (#171) and the default-ignorable characters
+        # outside both categories, such as U+FE0F (#344). Reported here
         # as well as raised by `Query.__post_init__` so the linter stays in
         # lockstep with the loader, the same parity `empty_<field>` keeps.
         if field in MATCHED_FIELDS:
