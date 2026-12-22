@@ -35,11 +35,62 @@ DEFAULT_QUERIES_PATH = _REPO_ROOT / "data" / "queries.jsonl"
 #: legitimate inside RTL question text.
 MATCHED_FIELDS: tuple[str, ...] = ("id", "expected_doc", "expected_snippet")
 
+#: The Unicode versions whose ``DerivedCoreProperties.txt`` the table below was
+#: extracted from. The property has the same 4174 members in every one of them,
+#: which is why one table serves each interpreter this package runs on
+#: (``unicodedata.unidata_version`` is 14.0.0 on Python 3.11, 15.0.0 on 3.12 and
+#: 16.0.0 on 3.14). Adding a version here means re-running the extraction below
+#: against that version's file and getting the same ranges.
+DEFAULT_IGNORABLE_UNICODE_VERSIONS: tuple[str, ...] = (
+    "14.0.0",
+    "15.0.0",
+    "15.1.0",
+    "16.0.0",
+    "17.0.0",
+)
+
+#: Unicode's ``Default_Ignorable_Code_Point`` property as inclusive
+#: ``(first, last)`` ranges, ascending (#344). ``unicodedata`` does not expose
+#: the property, so it is committed here rather than computed. Extracted, not
+#: written from memory, from
+#: ``https://www.unicode.org/Public/<version>/ucd/DerivedCoreProperties.txt``::
+#:
+#:     grep '; Default_Ignorable_Code_Point' DerivedCoreProperties.txt
+#:
+#: That prints 27 lines, one per run of code points sharing a general category;
+#: runs that touch are merged here, which leaves 17 ranges.
+DEFAULT_IGNORABLE_RANGES: tuple[tuple[int, int], ...] = (
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+
+def _is_default_ignorable(ch: str) -> bool:
+    """True if *ch* has the ``Default_Ignorable_Code_Point`` property."""
+    cp = ord(ch)
+    return any(first <= cp <= last for first, last in DEFAULT_IGNORABLE_RANGES)
+
 
 def _is_invisible(ch: str) -> bool:
     """True if *ch* is invisible when rendered AND survives ``str.strip()``.
 
-    Two Unicode categories qualify, and the second one is the whole of #171.
+    Three populations qualify. The first two are general categories (#162,
+    #171); the third is a property that cuts across categories (#344).
 
     ``Cf`` (format) -- U+200B ZERO WIDTH SPACE, U+FEFF, U+2060 WORD JOINER,
     U+00AD SOFT HYPHEN, U+180E. These are what ``str.isspace()`` deliberately
@@ -75,17 +126,41 @@ def _is_invisible(ch: str) -> bool:
     inside a field is what a UTF-16 export read as UTF-8 leaves behind, and the
     C1 block is what a CP-1252 round trip produces -- the same spreadsheet-and-
     paste road that put a BOM at the start of this very file in #93.
+
+    ``Default_Ignorable_Code_Point`` -- Unicode's own list of the code points
+    that render as nothing, see `DEFAULT_IGNORABLE_RANGES`. It is not two
+    general categories. 138 of its 4174 members are ``Cf`` and were already
+    covered; the rest are the variation selectors, U+034F COMBINING GRAPHEME
+    JOINER and the two Khmer inherent vowels (``Mn``), the four Hangul fillers
+    (``Lo``) and reserved code points (``Cn``), and all of those passed (#344).
+    Measured on q01 of the pinned queries against the pinned corpus,
+    ``FixedSizeStrategy``, k=30, changing nothing but one appended character::
+
+        control (clean)                   recall 1.000  snippet 1.000  validator CLEAN
+        U+FE0F in expected_snippet        recall 1.000  snippet 0.000  validator CLEAN
+        U+034F in expected_snippet        recall 1.000  snippet 0.000  validator CLEAN
+        U+3164 in expected_snippet        recall 1.000  snippet 0.000  validator CLEAN
+        U+FE0F in expected_doc            recall 0.000  snippet 1.000  validator CLEAN
+
+    U+FE0F VARIATION SELECTOR-16 is the common one: it follows any
+    emoji-presentation character pasted from a chat or a document. The ``Cf``
+    rule stays as it is, because ``Cf`` is not a subset of the property (U+0600
+    ARABIC NUMBER SIGN and the interlinear annotation marks are ``Cf`` and not
+    default-ignorable), and no member of the property is whitespace, so the
+    newline argument above is untouched.
     """
     category = unicodedata.category(ch)
     if category == "Cf":
         return True
-    return category == "Cc" and not ch.isspace()
+    if category == "Cc":
+        return not ch.isspace()
+    return _is_default_ignorable(ch)
 
 
 def find_invisible_char(value: str) -> tuple[int, str] | None:
     """Return ``(index, codepoint_label)`` of the first invisible character, else None.
 
-    Named for what it finds rather than for one of the two categories it covers.
+    Named for what it finds rather than for one of the populations it covers.
     It was ``find_format_char`` while the rule was ``Cf``-only, and that name is
     part of why the rule stayed ``Cf``-only through #162 -- the finding code it
     has always produced is ``invisible_char_{field}``, so the *code* was the
@@ -210,9 +285,11 @@ class Query:
             # The emptiness rule above covers every codepoint `str.isspace()`
             # calls whitespace. It does not cover the Unicode *format* (Cf)
             # characters (#162), nor the *control* (Cc) characters that
-            # `str.isspace()` does not recognise (#171) -- both are equally
-            # invisible and equally corrupting. See `_is_invisible` for the rule
-            # and the measured table. Scoped to the matched/keyed fields so a
+            # `str.isspace()` does not recognise (#171), nor the default-
+            # ignorable characters outside both categories, such as U+FE0F
+            # (#344) -- all are equally invisible and equally corrupting. See
+            # `_is_invisible` for the rule and the measured tables. Scoped to
+            # the matched/keyed fields so a
             # legitimate directional mark in an RTL `question` is still accepted;
             # `metrics.py` embeds `question` and never compares it, which is why
             # that exclusion still holds.
@@ -281,7 +358,7 @@ def load_queries(path: PathLike[str] | str | None = None) -> list[Query]:
             # `_require_str` names the file and line itself, so it runs outside
             # the `try`. What the `try` wraps is `Query.__post_init__`, whose
             # message has no file to name (it is also the direct-construction
-            # path): an invisible character (#162, #171) or a lone surrogate
+            # path): an invisible character (#162, #171, #344) or a lone surrogate
             # (#216). This was `except ValueError: raise`, a no-op, so those
             # rows -- the ones whose offending character the operator cannot
             # see -- were the only row errors that carried no line (#281).
