@@ -3659,3 +3659,28 @@ context_for_next_session:
   - "NOT_VERIFIED_LOCALLY_Linux_and_Windows_and_a_real_ISO_8859_1_locale_the_CI_run_on_PR_343_is_the_first_Linux_run"
 followups: []
 ---
+
+---
+session: 2026-12-22T08:20Z
+issue: 344
+branch: session/2026-12-21-0832-issue-344
+focus: INVISIBLE_CHARACTER_LINT_COVERED_CF_AND_NON_WHITESPACE_CC_ONLY_SO_U_FE0F_U_034F_AND_THE_HANGUL_FILLERS_VALIDATED_CLEAN_AND_PUBLISHED_0_000_NOW_THE_RULE_ALSO_TAKES_THE_DEFAULT_IGNORABLE_CODE_POINT_PROPERTY
+phase: shipped
+delta:
+  files_changed: 5
+  tests_added: 85
+  suite: "2705 passed, 24 skipped on py3.11.14 and py3.12.12, fresh venvs from pip install -e .[dev], after commit; main f581aaf is 2620 passed, 24 skipped per the previous block; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main f581aaf, macOS py3.11.14 and py3.12.12, q01 with one character appended, FixedSizeStrategy, HashEmbedder, k=30: U+FE0F, U+034F or U+3164 in expected_snippet -> recall 1.000 snippet 0.000 validate CLEAN; U+FE0F in expected_doc -> recall 0.000 snippet 1.000 validate CLEAN; rows q01 and q01+U+FE0F -> both load, ok True. After: every one refused by load_queries and reported as invisible_char_<field>. Table: 27 raw lines, 17 merged ranges, 4174 code points, identical in DerivedCoreProperties.txt 14.0.0, 15.0.0, 15.1.0, 16.0.0 and 17.0.0; 138 of the 4174 are Cf on py3.11, py3.12 and py3.14. Revert probe on py3.11 (default-ignorable arm removed from _is_invisible, table kept, pycache cleared): 47 red, 38 green; the 38 are 15 tests of the table itself and 23 controls. A wholesale restore of queries.py from origin/main is a collection error, 0 tests run. PR #345."
+context_for_next_session:
+  - "DEFAULT_IGNORABLE_RANGES_IN_queries_py_IS_EXTRACTED_DATA_not_a_hand_list: grep '; Default_Ignorable_Code_Point' DerivedCoreProperties.txt then merge runs that touch"
+  - "DEFAULT_IGNORABLE_UNICODE_VERSIONS_NAMES_THE_FIVE_VERSIONS_CHECKED_a_new_Unicode_version_means_rerunning_the_extraction_nothing_compares_the_table_to_unidata_version_at_run_time"
+  - "THE_CF_RULE_STAYS_because_Cf_is_not_a_subset_of_the_property_U_0600_and_U_FFF9_to_U_FFFB_are_Cf_and_not_default_ignorable"
+  - "NO_MEMBER_OF_THE_PROPERTY_IS_WHITESPACE_so_the_newline_exemption_and_the_emptiness_rule_are_untouched"
+  - "validate_py_DOCSTRING_BULLETS_ARE_PARSED_BY_test_validate_finding_codes_doc: a continuation line that starts with a double-backticked field name followed by a slash is read as a finding code"
+  - "NOT_DONE_no_carve_out_for_U_FE0F_after_an_emoji_or_a_variation_selector_in_CJK_text_U_200D_is_already_refused_so_this_is_consistent_a_carve_out_would_be_a_decision"
+  - "NOT_VERIFIED_Linux_and_py3.13_the_CI_run_on_PR_345_is_the_first_Linux_run"
+  - "PRE_EXISTING_ON_py3.14_ONLY: test_validate_stdout_unwritable test_closed_stdout_object_returns_2 fails on an unmodified export of origin/main f581aaf, CI does not run 3.14"
+  - "RESUMED_FROM_A_WORKTREE_WITH_A_PLAN_COMMENT_AND_NO_COMMITS_the_earlier_downloads_were_fetched_again_from_unicode_org_and_compared_byte_for_byte"
+followups: []
+---
