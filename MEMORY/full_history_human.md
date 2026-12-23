@@ -3271,3 +3271,38 @@ and 38 pass; the 38 are 15 tests of the table itself and 23 controls. The
 suite is 2705 passed, 24 skipped on Python 3.11 and 3.12. Linux and Python
 3.13 were not run locally. On Python 3.14 one unrelated test,
 `test_closed_stdout_object_returns_2`, fails on main as well. PR #345.
+
+## 2026-12-23 — `validate` and `run_matrix.py` run when stderr is closed (#346)
+
+When a process is started with stderr closed (`2>&-`), Python sets
+`sys.stderr` to `None`. `python -m chunking_lab.validate` raised
+`AttributeError` at its first `sys.stderr.write`: a file with findings
+crashed before the `--out` report or the totals row was written, and a
+missing queries file exited 1 instead of 2. `scripts/run_matrix.py --ks 0`
+exited 1 the same way. Argparse does not crash in that state; it wrote its
+usage text to stdout, 177 bytes for `validate` and 283 for `run_matrix.py`.
+
+`chunking_lab/io_utils.py` now has `standing_in_for_a_missing_stderr`, a
+context manager applied as a decorator to both `main` functions. While
+`main` runs, a `sys.stderr` that is `None` is a stream that discards, and a
+closed descriptor 2 is held open on the null device. Both are undone when
+`main` returns or raises, so a program calling `main([...])` in process
+finds its own state unchanged. A stderr that exists is not touched. The
+shape is the one llm-eval-harness merged for its issue #488.
+
+The descriptor part matters because the operating system gives the next
+opened file the lowest free number. Before the fix the temp file behind
+`validate --out`, and the reservation and all six temp files of a matrix
+run, were opened on descriptor 2. After it, only the null device is.
+
+`notebooks/_build_notebook.py` was left alone. It writes nothing to stderr
+and exits 0 with the same stdout either way, but it does open
+`comparison.ipynb` on descriptor 2 under `2>&-`. It does not import
+`chunking_lab` and needs the optional `notebook` extra.
+
+33 new test cases, most of them running the command in two child
+processes, one with stderr on the null device and one with descriptor 2
+closed, and comparing stdout, files and exit code. With the three source
+files restored from main, 24 fail and 9 pass; the 9 are controls. The suite
+is 2738 passed, 24 skipped on Python 3.11 and 3.12. Linux was not run
+locally. PR #347.
