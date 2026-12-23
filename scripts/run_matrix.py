@@ -52,6 +52,7 @@ from chunking_lab.io_utils import (  # noqa: E402
     atomic_write_text,
     backslashreplace_stdout,
     display_path,
+    standing_in_for_a_missing_stderr,
 )
 from chunking_lab.metrics import (  # noqa: E402
     RetrievalRun,
@@ -431,6 +432,11 @@ def _release_stamp(results_dir: Path, stamp: str) -> None:
 # handler the first progress line raised `UnicodeEncodeError` after the first
 # JSON was on disk: a traceback at exit 1, four JSONs and the summary missing
 # (#342). The files themselves are always written as UTF-8 and do not change.
+#
+# With descriptor 2 closed at start-up `sys.stderr` is `None`: `_fail` raised
+# `AttributeError` (exit 1 where the contract says 2) and argparse wrote its
+# usage text to stdout. `main` runs with a stderr that discards instead (#346).
+@standing_in_for_a_missing_stderr()
 @backslashreplace_stdout()
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
