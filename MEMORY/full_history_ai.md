@@ -3684,3 +3684,28 @@ context_for_next_session:
   - "RESUMED_FROM_A_WORKTREE_WITH_A_PLAN_COMMENT_AND_NO_COMMITS_the_earlier_downloads_were_fetched_again_from_unicode_org_and_compared_byte_for_byte"
 followups: []
 ---
+
+---
+session: 2026-12-23T08:23Z
+issue: 346
+branch: session/2026-12-22-0900-issue-346
+focus: VALIDATE_AND_RUN_MATRIX_CRASHED_AT_THE_FIRST_STDERR_WRITE_WHEN_DESCRIPTOR_2_WAS_CLOSED_AT_START_UP_NOW_BOTH_MAINS_RUN_WITH_A_DISCARDING_STDERR_AND_DESCRIPTOR_2_HELD_ON_THE_NULL_DEVICE
+phase: shipped
+delta:
+  files_changed: 4
+  tests_added: 33
+  suite: "2738 passed, 24 skipped on py3.11.14 and py3.12.12, fresh venvs from pip install -e .[dev], after commit; main cce850c is 2705 passed, 24 skipped per the previous block; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main cce850c, macOS py3.11.14, each command with 2>/dev/null and with 2>&-, exit codes null/closed. Before: validate BAD --out FILE 1/1 with FILE not written under 2>&-; validate BAD 1/1 with stdout 69 bytes vs 0; validate MISSING 2/1; validate with no argument 2/2 with 177 bytes of usage text on stdout under 2>&-; validate clean --out /dev/stderr 0/1; run_matrix --ks 0 2/1; run_matrix --bogus 2/2 with 283 bytes of usage text on stdout. After: every row has the same exit code, stdout bytes and files in both modes. Descriptor 2 before: the validate --out temp file, the run_matrix reservation and all six temp files were opened on descriptor 2; after: only the null device. Revert probe (io_utils.py, validate.py and run_matrix.py from origin/main, tests kept, pycache cleared): 24 red, 9 green of 33; the 9 are controls. notebooks/_build_notebook.py on the repo py3.14 venv: exit 0/0, stdout identical, comparison.ipynb opened on descriptor 2, not changed. PR 347."
+context_for_next_session:
+  - "io_utils_standing_in_for_a_missing_stderr_IS_A_CONTEXT_MANAGER_USED_AS_A_DECORATOR_ON_validate_main_AND_run_matrix_main_outside_backslashreplace_stdout"
+  - "IT_REPLACES_A_None_sys_stderr_WITH_A_DISCARDING_STREAM_AND_OPENS_THE_NULL_DEVICE_ON_A_CLOSED_DESCRIPTOR_2_and_undoes_both_on_exit_so_an_in_process_caller_keeps_its_own_state"
+  - "DESCRIPTOR_2_IS_RELEASED_ONLY_IF_IT_IS_STILL_THE_FILE_THE_HELPER_OPENED_compared_by_st_dev_and_st_ino"
+  - "ARGPARSE_DOES_NOT_CRASH_ON_A_None_STDERR_it_prints_usage_to_stdout_which_is_why_the_wrapper_is_around_main_and_not_around_each_write"
+  - "CHILD_TESTS_CLOSE_DESCRIPTOR_2_WITH_preexec_fn_AND_COMPARE_WITH_stderr_DEVNULL_the_successful_matrix_run_compares_structure_because_it_prints_timings"
+  - "NOT_DONE_notebooks_build_notebook_py_is_not_wrapped: it has no stderr writes, does not import chunking_lab, and comparison.ipynb lands on descriptor 2 under 2>&-"
+  - "RUNNING_notebooks_build_notebook_py_REWRITES_THE_COMMITTED_comparison_ipynb_restore_it_with_git_checkout_after_a_probe"
+  - "NOT_VERIFIED_Linux_the_CI_run_on_PR_347_is_the_first_Linux_run"
+  - "RESUMED_FROM_AN_EMPTY_WORKTREE_WITH_NO_PLAN_COMMENT_the_plan_was_posted_this_session"
+followups: []
+---

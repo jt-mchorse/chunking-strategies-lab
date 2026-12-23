@@ -87,7 +87,12 @@ from typing import Any
 
 from chunking_lab._fields import require_non_negative_int
 from chunking_lab.corpus import read_corpus_text
-from chunking_lab.io_utils import atomic_write_text, display_path, read_utf8_text
+from chunking_lab.io_utils import (
+    atomic_write_text,
+    display_path,
+    read_utf8_text,
+    standing_in_for_a_missing_stderr,
+)
 from chunking_lab.queries import (
     JSON_ROW_ERRORS,
     MATCHED_FIELDS,
@@ -555,6 +560,10 @@ def _write_error_line(message: str) -> None:
         pass
 
 
+# Around the whole of `main`, the argument parser included: with descriptor 2
+# closed at start-up `sys.stderr` is `None`, and the first `sys.stderr.write`
+# below was an `AttributeError` at exit 1 before the report was written (#346).
+@standing_in_for_a_missing_stderr()
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
