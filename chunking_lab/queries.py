@@ -35,6 +35,13 @@ DEFAULT_QUERIES_PATH = _REPO_ROOT / "data" / "queries.jsonl"
 #: legitimate inside RTL question text.
 MATCHED_FIELDS: tuple[str, ...] = ("id", "expected_doc", "expected_snippet")
 
+#: The matched fields that are compared for *equality*, and so must not start or
+#: end with whitespace (#348). `expected_doc` is compared with a document's file
+#: name, and `id` is the key the duplicate check compares. `expected_snippet` is
+#: deliberately absent: it is a substring test against chunk text, where a
+#: leading or trailing space or newline is part of what is being looked for.
+EXACT_MATCH_FIELDS: tuple[str, ...] = ("id", "expected_doc")
+
 #: The Unicode versions whose ``DerivedCoreProperties.txt`` the table below was
 #: extracted from. The property has the same 4174 members in every one of them,
 #: which is why one table serves each interpreter this package runs on
@@ -199,6 +206,63 @@ def invisible_char_reason(field_name: str, value: str) -> str | None:
     )
 
 
+def find_edge_whitespace(value: str) -> tuple[int, str] | None:
+    """Return ``(index, codepoint_label)`` of whitespace at either end of *value*, else None.
+
+    Whitespace is whatever ``str.isspace()`` says it is -- the set ``str.strip()``
+    removes -- so this is true exactly when ``value != value.strip()``. The
+    first character is reported in preference to the last. An empty string has
+    no ends and returns None; the emptiness rule owns it.
+    """
+    if not value:
+        return None
+    for index in (0, len(value) - 1):
+        ch = value[index]
+        if ch.isspace():
+            return index, f"U+{ord(ch):04X} {unicodedata.name(ch, 'unnamed')}"
+    return None
+
+
+def edge_whitespace_reason(field_name: str, value: str) -> str | None:
+    """Reason string for whitespace at the start or end of *value*, or None (#348).
+
+    For the fields in `EXACT_MATCH_FIELDS`. Both readers call ``value.strip()``,
+    but only to ask whether anything is left: the value itself is stored and
+    compared as written. So ``"01_hnsw.md "`` passed the emptiness rule, and
+    `_is_invisible` skips every whitespace character, and the row loaded and
+    validated clean. An ``expected_doc`` is compared with a document's file
+    name, which the padded value never equals. Measured on the pinned queries
+    and corpus (``FixedSizeStrategy(chunk_chars=600, overlap_chars=80)``,
+    ``HashEmbedder``), one space appended to every ``expected_doc``::
+
+        committed file      recall@5 0.917   validator CLEAN
+        one trailing space  recall@5 0.000   validator CLEAN
+
+    A padded ``id`` defeats the duplicate check the same way: the twelve rows
+    plus the q01 row repeated under the id ``"q01 "`` loaded and published
+    ``n_queries=13`` and recall@5 0.846, where the same row under ``"q01"`` is
+    refused as a duplicate.
+
+    The value is refused rather than stripped, as an invisible character is:
+    a loader that repaired it would hide the defect from every other reader of
+    the file. The message names the code point and its index instead of
+    echoing the value, because a trailing space looks like nothing in a
+    terminal too. Whitespace inside the value is not this rule's business: a
+    file name may contain a space.
+    """
+    hit = find_edge_whitespace(value)
+    if hit is None:
+        return None
+    index, label = hit
+    end = "start" if index == 0 else "end"
+    return (
+        f"{field_name} has the whitespace character {label} at its {end} (index {index}); "
+        "the value is compared for equality exactly as written, so the padded value "
+        "never equals the unpadded one: a padded expected_doc matches no document and "
+        "recall reads 0.000, and a padded id is not recognised as a duplicate"
+    )
+
+
 def unencodable_char_reason(field_name: str, value: str) -> str | None:
     """Reason string for a lone surrogate (category ``Cs``), or None (#216).
 
@@ -282,8 +346,19 @@ class Query:
             # falsy for both, so the literal-empty case is still rejected.
             if not value.strip():
                 raise ValueError(f"{name} must be non-empty and not whitespace-only")
-            # The emptiness rule above covers every codepoint `str.isspace()`
-            # calls whitespace. It does not cover the Unicode *format* (Cf)
+            # `strip()` above is only an emptiness test: a value with whitespace
+            # at one end and something else beside it passes it unchanged. In a
+            # field compared for equality that padded value never matches
+            # (#348), so it is refused here -- not stripped. See
+            # `edge_whitespace_reason`.
+            if name in EXACT_MATCH_FIELDS:
+                padded = edge_whitespace_reason(name, value)
+                if padded is not None:
+                    raise ValueError(padded)
+            # The emptiness rule covers a value that is *nothing but* the
+            # codepoints `str.isspace()` calls whitespace, and the rule above
+            # covers those codepoints at either end of an exact-match field.
+            # Neither covers the Unicode *format* (Cf)
             # characters (#162), nor the *control* (Cc) characters that
             # `str.isspace()` does not recognise (#171), nor the default-
             # ignorable characters outside both categories, such as U+FE0F
@@ -358,7 +433,8 @@ def load_queries(path: PathLike[str] | str | None = None) -> list[Query]:
             # `_require_str` names the file and line itself, so it runs outside
             # the `try`. What the `try` wraps is `Query.__post_init__`, whose
             # message has no file to name (it is also the direct-construction
-            # path): an invisible character (#162, #171, #344) or a lone surrogate
+            # path): an invisible character (#162, #171, #344), whitespace at
+            # either end of an `id` or `expected_doc` (#348) or a lone surrogate
             # (#216). This was `except ValueError: raise`, a no-op, so those
             # rows -- the ones whose offending character the operator cannot
             # see -- were the only row errors that carried no line (#281).

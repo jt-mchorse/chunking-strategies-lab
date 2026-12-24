@@ -78,6 +78,16 @@ fillers and reserved code points (#344). `unicodedata` does not expose the
 property, so the ranges are committed in `chunking_lab/queries.py`, extracted
 from `DerivedCoreProperties.txt` for Unicode 14.0.0 through 17.0.0, where they
 are identical.
+
+Whitespace at the start or end of an `id` or an `expected_doc` is refused as
+well (#348). `str.strip()` is used only to ask whether a field is empty, so
+`"01_hnsw.md "` passed it, and the rule above leaves whitespace alone: one
+trailing space on every `expected_doc` validated clean and published
+`recall@5` `0.000` where the committed file gives `0.917`. A padded `id` got past
+the duplicate check the same way. Both fields are compared for equality, so the
+loader raises and the validator reports `edge_whitespace_<field>`; neither
+strips the value. `expected_snippet` and `question` are not covered: a snippet
+is a substring of chunk text and may begin or end with a space or a newline.
 `question` is deliberately outside the rule — it is only ever embedded, never
 compared, and a directional mark is legitimate inside RTL question text.
 

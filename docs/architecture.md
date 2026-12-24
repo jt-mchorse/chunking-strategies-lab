@@ -81,13 +81,16 @@ matches.
 **Pre-flight validator (#37).** `chunking_lab.validate.validate_queries(path, corpus_dir=None)`
 walks `data/queries.jsonl` in *collecting* mode and returns every
 malformed row in one pass — the opposite posture to `load_queries`'s
-fail-fast raise on the first bad line. Twenty-five finding codes cover
+fail-fast raise on the first bad line. Twenty-seven finding codes cover
 JSON-shape errors (`malformed_json`, `not_an_object`), per-field schema
 gaps (`missing_<field>`, `non_string_<field>`, `empty_<field>` for each
 of `id` / `question` / `expected_doc` / `expected_snippet`), golden-data
 corruption that survives `str.strip()` (`invisible_char_<field>` for the
 three matched fields `id` / `expected_doc` / `expected_snippet`, #162/#171/#344;
 `unencodable_char_<field>` — a lone surrogate — for all four fields, #216),
+whitespace at the start or end of a value that is compared for equality
+(`edge_whitespace_<field>` for `id` and `expected_doc`, #348; `str.strip()` is
+only the emptiness test, so a padded value passes it),
 uniqueness (`duplicate_id`), the empty-file case (`empty`), and — when
 `corpus_dir` is passed — the cross-file invariants
 `expected_doc_not_found` and `expected_snippet_not_in_doc` (#255), which
