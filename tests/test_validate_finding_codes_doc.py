@@ -109,6 +109,9 @@ def _emitted_codes(tmp_path: Path) -> set[str]:
             }
         ),
         json.dumps(
+            {"id": "p ", "question": "q", "expected_doc": " real.md", "expected_snippet": "s"}
+        ),
+        json.dumps(
             {
                 "id": "b" + lone,
                 "question": "q" + lone,

@@ -52,6 +52,11 @@ match ``load_queries``):
                                  such as U+FE0F (#344). In one of the three
                                  matched fields ``id`` / ``expected_doc`` /
                                  ``expected_snippet``.
+- ``edge_whitespace_<field>``  — whitespace (any ``str.isspace()`` character)
+                                 at the start or end of ``id`` or
+                                 ``expected_doc``, which are compared for
+                                 equality as written (#348). Not reported for
+                                 ``expected_snippet`` or ``question``.
 - ``unencodable_char_<field>`` — a lone surrogate, which has no UTF-8
                                  encoding, in any of the four fields (#216).
 - ``duplicate_id``           — same ``id`` seen at multiple lines.
@@ -94,8 +99,10 @@ from chunking_lab.io_utils import (
     standing_in_for_a_missing_stderr,
 )
 from chunking_lab.queries import (
+    EXACT_MATCH_FIELDS,
     JSON_ROW_ERRORS,
     MATCHED_FIELDS,
+    edge_whitespace_reason,
     invisible_char_reason,
     iter_query_lines,
     json_row_error_reason,
@@ -411,8 +418,24 @@ def _validate_row(obj: dict[str, Any], line_no: int) -> list[ValidationFinding]:
                 )
             )
             continue
-        # `value.strip()` above catches every codepoint Python calls
-        # whitespace, and misses the Unicode *format* (Cf) characters that
+        # `value.strip()` above is only an emptiness test: it catches a value
+        # made of nothing but whitespace, and a value with whitespace at one
+        # end and something else beside it passes it unchanged. `id` and
+        # `expected_doc` are compared for equality as written, so that padded
+        # value never matches: one trailing space on every `expected_doc`
+        # validated clean and published recall 0.000 (#348). No `continue`:
+        # the same value can also carry an invisible character.
+        if field in EXACT_MATCH_FIELDS:
+            padded = edge_whitespace_reason(f"field {field!r}", value)
+            if padded is not None:
+                findings.append(
+                    ValidationFinding(
+                        line_no=line_no,
+                        reason=padded,
+                        code=f"edge_whitespace_{field}",
+                    )
+                )
+        # Neither rule above sees the Unicode *format* (Cf) characters that
         # `str.isspace()` deliberately excludes -- U+200B, U+FEFF, U+2060,
         # U+00AD. They are invisible in an editor and silently turn a
         # published recall@k or snippet-hit@k into 0.000 (#162). So do the
