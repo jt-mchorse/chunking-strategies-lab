@@ -3306,3 +3306,37 @@ closed, and comparing stdout, files and exit code. With the three source
 files restored from main, 24 fail and 9 pass; the 9 are controls. The suite
 is 2738 passed, 24 skipped on Python 3.11 and 3.12. Linux was not run
 locally. PR #347.
+
+## 2026-12-24 — Whitespace at either end of an `id` or `expected_doc` is refused (#348)
+
+A query row whose `expected_doc` had a leading or trailing space loaded,
+validated clean at exit 0, and scored recall 0.000. Both readers called
+`str.strip()`, but only to ask whether a field was empty, so `"01_hnsw.md "`
+passed, and the invisible-character rule skips every whitespace character.
+With one space appended to every `expected_doc` in `data/queries.jsonl`,
+recall@5 for the fixed-size strategy went from 0.917 to 0.000 and
+`validate` printed `findings=0`. Only `validate --corpus-dir` noticed, as
+twelve `expected_doc_not_found` findings.
+
+`Query` now raises for whitespace at the start or end of an `expected_doc`
+or an `id`, and `validate` reports `edge_whitespace_<field>` and exits 1
+with and without `--corpus-dir`. Whitespace means any character
+`str.isspace()` recognises. The value is refused, not stripped, the same
+way a trailing zero-width space is.
+
+`id` is covered because it is the key the duplicate check compares. On
+main, the twelve rows plus the q01 row repeated under the id `"q01 "` loaded
+and published `n_queries=13` and recall@5 0.846. Nothing joins on the id
+after that; the uniqueness check is what a padded id gets past.
+
+`expected_snippet` and `question` are unchanged. A snippet is a substring
+of chunk text and may begin or end with a space or a newline, and a
+question is embedded and never compared. Whitespace inside an `id` or an
+`expected_doc` is also still accepted, because a file name may contain a
+space.
+
+179 new test cases. With the two source files restored from main, 144 fail
+and 35 pass; the 35 are controls for the behaviour that must not change.
+The architecture document now says twenty-seven finding codes. The suite is
+2917 passed, 24 skipped on Python 3.11 and 3.12. Linux was not run locally.
+PR #349.

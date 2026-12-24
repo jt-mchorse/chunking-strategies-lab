@@ -3709,3 +3709,28 @@ context_for_next_session:
   - "RESUMED_FROM_AN_EMPTY_WORKTREE_WITH_NO_PLAN_COMMENT_the_plan_was_posted_this_session"
 followups: []
 ---
+
+---
+session: 2026-12-24T08:47Z
+issue: 348
+branch: session/2026-12-24-0840-issue-348
+focus: AN_ID_OR_EXPECTED_DOC_WITH_WHITESPACE_AT_ITS_START_OR_END_LOADED_VALIDATED_CLEAN_AND_PUBLISHED_RECALL_0_000_BECAUSE_STRIP_WAS_ONLY_THE_EMPTINESS_TEST_NOW_QUERY_REFUSES_IT_AND_VALIDATE_REPORTS_EDGE_WHITESPACE_FIELD
+phase: shipped
+delta:
+  files_changed: 6
+  tests_added: 179
+  suite: "2917 passed, 24 skipped on py3.11.14 and py3.12.12, fresh venvs from pip install -e .[dev], after commit; main 31024d3 is 2738 passed, 24 skipped per the previous block; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 31024d3, macOS py3.11.14, FixedSizeStrategy(chunk_chars=600, overlap_chars=80), HashEmbedder, ks=(5,): data/queries.jsonl recall@5 0.917; one space appended to every expected_doc -> validate exit 0 findings=0, validate --corpus-dir exit 1 with 12 expected_doc_not_found, load_queries loads, recall@5 0.000. The 12 rows plus the q01 row repeated under the id q01+space -> validate exit 0, n_queries 13, recall@5 0.846. After: validate exit 1 with 12 edge_whitespace_expected_doc with and without --corpus-dir, load_queries raises naming line 1; the padded id is refused at line 13. Variant table, q01 with one character added, 4 fields x 8 paddings x 3 readers: the 12 rows for expected_doc and id with leading space, trailing space, tab, NBSP, U+3000 and newline changed; the ZWSP rows, the inner-space rows and every expected_snippet and question row are identical before and after. Revert probe (queries.py and validate.py from origin/main, tests kept, pycache cleared): 144 red, 35 green controls of 179; in test_validate_finding_codes_doc 1 red, 3 green of 4. PR #349."
+context_for_next_session:
+  - "EXACT_MATCH_FIELDS_IN_queries_py_IS_id_AND_expected_doc_the_fields_compared_for_equality_expected_snippet_is_a_substring_test_and_is_deliberately_absent"
+  - "edge_whitespace_reason_IS_CALLED_BY_Query_post_init_AND_BY_validate_validate_row_AFTER_THE_EMPTINESS_RULE_AND_BEFORE_THE_INVISIBLE_CHARACTER_RULE_the_validator_reports_both_on_one_value_the_loader_stops_at_the_first"
+  - "WHITESPACE_IS_str_isspace_29_CODE_POINTS_ON_py3.11_AND_py3.12_the_test_finds_them_by_scanning_and_asserts_only_at_least_20"
+  - "id_WAS_INCLUDED_BECAUSE_IT_IS_THE_DUPLICATE_CHECK_KEY: nothing in the repo joins on query_id, the measured harm is a repeated row under a padded id re-weighting the rate"
+  - "THE_VALUE_IS_REFUSED_NOT_STRIPPED_and_the_message_names_the_code_point_end_and_index_without_echoing_the_value"
+  - "WITH_corpus_dir_A_PADDED_expected_doc_IS_NOW_edge_whitespace_expected_doc_NOT_expected_doc_not_found_because_the_corpus_check_only_runs_on_a_row_with_no_findings"
+  - "docs_architecture_md_SAYS_TWENTY_SEVEN_FINDING_CODES_and_test_validate_finding_codes_doc_has_one_more_fixture_row_to_trigger_the_new_family"
+  - "NOT_DONE_whitespace_inside_an_expected_doc_such_as_a_newline_in_the_middle_of_a_file_name_a_file_name_may_contain_a_space"
+  - "NOT_VERIFIED_Linux_the_CI_run_on_PR_349_is_the_first_Linux_run"
+followups: []
+---
